@@ -65,164 +65,170 @@ class SettingsView extends ConsumerWidget {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                 children: [
-                  _sectionTitle(
-                    title: 'THEME',
-                    valueText: settings.theme.displayName.toUpperCase(),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 46,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: AppThemePreset.values.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) {
-                        final preset = AppThemePreset.values[index];
-                        final isSelected = settings.theme == preset;
-                        return GestureDetector(
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            ref
-                                .read(settingsProvider.notifier)
-                                .setTheme(preset);
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 150),
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: preset.bg,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: isSelected
-                                    ? preset.accent
-                                    : preset.border,
-                                width: isSelected ? 2.5 : 1.0,
-                              ),
-                              boxShadow: isSelected
-                                  ? [
-                                      BoxShadow(
-                                        color: preset.accent.withValues(alpha: 0.35),
-                                        blurRadius: 8,
-                                        spreadRadius: 1,
-                                      ),
-                                    ]
-                                  : null,
-                            ),
-                            child: Center(
-                              child: Container(
-                                width: 14,
-                                height: 14,
+                  _card(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _sectionTitle(
+                          title: 'THEME',
+                          valueText: settings.theme.displayName.toUpperCase(),
+                        ),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: AppThemePreset.values.map((preset) {
+                            final isSelected = settings.theme == preset;
+                            return GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                ref
+                                    .read(settingsProvider.notifier)
+                                    .setTheme(preset);
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 150),
+                                width: 44,
+                                height: 44,
                                 decoration: BoxDecoration(
-                                  color: preset.accent,
+                                  color: preset.bg,
                                   shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? preset.accent
+                                        : preset.border,
+                                    width: isSelected ? 2.5 : 1.0,
+                                  ),
+                                  boxShadow: isSelected
+                                      ? [
+                                          BoxShadow(
+                                            color: preset.accent
+                                                .withValues(alpha: 0.35),
+                                            blurRadius: 8,
+                                            spreadRadius: 1,
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Center(
+                                  child: Container(
+                                    width: 14,
+                                    height: 14,
+                                    decoration: BoxDecoration(
+                                      color: preset.accent,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                        );
-                      },
+                            );
+                          }).toList(),
+                        ),
+                        _innerDivider(),
+                        _sectionTitle(
+                          title: 'PIECE',
+                          valueText:
+                              settings.crownSkin.displayName.toUpperCase(),
+                        ),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: CrownSkin.values.map((skin) {
+                            final isSelected = settings.crownSkin == skin;
+                            return GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                ref
+                                    .read(settingsProvider.notifier)
+                                    .setCrownSkin(skin);
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 150),
+                                width: 64,
+                                height: 64,
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? AppColors.accent.withValues(alpha: 0.16)
+                                      : AppColors.bg,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? AppColors.accent
+                                        : AppColors.border,
+                                    width: isSelected ? 2.0 : 1.0,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: CrownWidget(
+                                    size: 40,
+                                    skin: skin,
+                                    color: isSelected
+                                        ? const Color(0xFFFFCC00)
+                                        : AppColors.headingDark,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
                     ),
                   ),
-
-                  _divider(),
-
-                  _sectionTitle(
-                    title: 'PIECE',
-                    valueText: settings.crownSkin.displayName.toUpperCase(),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 72,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: CrownSkin.values.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) {
-                        final skin = CrownSkin.values[index];
-                        final isSelected = settings.crownSkin == skin;
-                        return GestureDetector(
-                          onTap: () {
-                            HapticFeedback.selectionClick();
+                  const SizedBox(height: 16),
+                  _card(
+                    child: Column(
+                      children: [
+                        _gameToggle(
+                          label: 'AUTO-CROSS',
+                          subtitle: 'Automatically mark X in blocked cells',
+                          value: !settings.isAutoCrossDisabled,
+                          onChanged: (val) {
                             ref
                                 .read(settingsProvider.notifier)
-                                .setCrownSkin(skin);
+                                .toggleAutoCrossDisabled(!val);
                           },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 150),
-                            width: 72,
-                            height: 72,
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppColors.accent.withValues(alpha: 0.16)
-                                  : AppColors.surface,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: isSelected
-                                    ? AppColors.accent
-                                    : AppColors.border,
-                                width: isSelected ? 2.0 : 1.0,
-                              ),
-                            ),
-                            child: Center(
-                              child: CrownWidget(
-                                size: 46,
-                                skin: skin,
-                                color: isSelected
-                                    ? const Color(0xFFFFCC00)
-                                    : AppColors.headingDark,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+                        ),
+                        _innerDivider(vertical: 10),
+                        _gameToggle(
+                          label: 'HINTS',
+                          subtitle: 'Show the hint button during games',
+                          value: settings.isHintEnabled,
+                          onChanged: (val) {
+                            ref
+                                .read(settingsProvider.notifier)
+                                .toggleHintEnabled(val);
+                          },
+                        ),
+                        _innerDivider(vertical: 10),
+                        _gameToggle(
+                          label: 'COLORBLIND',
+                          subtitle: 'Show pattern symbols on color regions',
+                          value: settings.isColorblindMode,
+                          onChanged: (val) {
+                            ref
+                                .read(settingsProvider.notifier)
+                                .toggleColorblindMode(val);
+                          },
+                        ),
+                      ],
                     ),
                   ),
-
-                  _divider(),
-
-                  _gameToggle(
-                    label: 'AUTO-CROSS',
-                    value: !settings.isAutoCrossDisabled,
-                    onChanged: (val) {
-                      ref
-                          .read(settingsProvider.notifier)
-                          .toggleAutoCrossDisabled(!val);
-                    },
-                  ),
-                  _gameToggle(
-                    label: 'HINTS',
-                    value: settings.isHintEnabled,
-                    onChanged: (val) {
-                      ref
-                          .read(settingsProvider.notifier)
-                          .toggleHintEnabled(val);
-                    },
-                  ),
-                  _gameToggle(
-                    label: 'COLORBLIND',
-                    value: settings.isColorblindMode,
-                    onChanged: (val) {
-                      ref
-                          .read(settingsProvider.notifier)
-                          .toggleColorblindMode(val);
-                    },
-                  ),
-
-                  _divider(),
-
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 20),
                   TangibleButton(
                     text: 'BECOME A BACKER',
                     height: 48,
                     backgroundColor: AppColors.primary,
                     textColor: AppColors.headingDark,
                     borderColor: AppColors.border,
-                    onPressed: () => _openUrl('https://liberapay.com/sidhant947/donate'),
+                    onPressed: () =>
+                        _openUrl('https://liberapay.com/sidhant947/donate'),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 24),
+                  _sectionTitle(title: 'DATA', valueText: ''),
+                  const SizedBox(height: 10),
                   TangibleButton(
                     text: 'RESET PROGRESS',
                     isSecondary: true,
@@ -232,13 +238,24 @@ class SettingsView extends ConsumerWidget {
                     borderColor: const Color(0x55FF5252),
                     onPressed: () => _confirmReset(context, ref),
                   ),
-                  const SizedBox(height: 16),
                 ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _card({required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border, width: 1.0),
+      ),
+      child: child,
     );
   }
 
@@ -256,35 +273,37 @@ class SettingsView extends ConsumerWidget {
             letterSpacing: 1.5,
           ),
         ),
-        Text(
-          valueText,
-          style: TextStyle(
-            fontFamily: 'BebasNeue',
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: AppColors.accent,
-            letterSpacing: 1.0,
+        if (valueText.isNotEmpty)
+          Text(
+            valueText,
+            style: TextStyle(
+              fontFamily: 'BebasNeue',
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: AppColors.accent,
+              letterSpacing: 1.0,
+            ),
           ),
-        ),
       ],
     );
   }
 
-  Widget _divider() {
+  Widget _innerDivider({double vertical = 16}) {
     return Container(
       height: 1,
       color: AppColors.border.withValues(alpha: 0.25),
-      margin: const EdgeInsets.symmetric(vertical: 18),
+      margin: EdgeInsets.symmetric(vertical: vertical),
     );
   }
 
   Widget _gameToggle({
     required String label,
+    required String subtitle,
     required bool value,
     required ValueChanged<bool> onChanged,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
@@ -292,18 +311,33 @@ class SettingsView extends ConsumerWidget {
           onChanged(!value);
         },
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'BebasNeue',
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.headingDark,
-                letterSpacing: 1.5,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: 'BebasNeue',
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.headingDark,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.subtext,
+                    ),
+                  ),
+                ],
               ),
             ),
+            const SizedBox(width: 12),
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeInOut,

@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
@@ -70,13 +69,20 @@ class _GameViewState extends ConsumerState<GameView> {
       }
     });
 
-    return Scaffold(
+    return PopScope(
+      canPop: state.isComplete || state.isLoading || state.error != null,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final leave = await _confirmLeave(context);
+        if (leave && context.mounted) {
+          Navigator.pop(context);
+        }
+      },
+      child: Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(
-        child: Stack(
+        child: Column(
           children: [
-            Column(
-              children: [
                 // Top Navigation Bar
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -86,7 +92,7 @@ class _GameViewState extends ConsumerState<GameView> {
                       _circleButton(
                         icon: Icons.arrow_back_ios_new_rounded,
                         iconSize: 18,
-                        onTap: () => Navigator.pop(context),
+                        onTap: () => Navigator.maybePop(context),
                       ),
                       Text(
                         state.isRandomMode
@@ -132,14 +138,74 @@ class _GameViewState extends ConsumerState<GameView> {
                               ),
                             )
                           : _buildGame(state),
-                ),
-              ],
-            ),
-            ConfettiExplosion(trigger: state.isComplete),
+              ),
           ],
         ),
       ),
+    ),
     );
+  }
+
+  Future<bool> _confirmLeave(BuildContext context) async {
+    final result = await showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.75),
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: AppColors.border,
+              width: 1.5,
+            ),
+          ),
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'LEAVE GAME?',
+                style: TextStyle(
+                  fontFamily: 'BebasNeue',
+                  fontSize: 26,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.headingDark,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: TangibleButton(
+                      text: 'CANCEL',
+                      isSecondary: true,
+                      height: 46,
+                      onPressed: () => Navigator.pop(dialogContext, false),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TangibleButton(
+                      text: 'LEAVE',
+                      backgroundColor: const Color(0xFFD32F2F),
+                      textColor: Colors.white,
+                      borderColor: const Color(0xFFFF5252),
+                      height: 46,
+                      onPressed: () => Navigator.pop(dialogContext, true),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return result ?? false;
   }
 
   Widget _buildGame(GameViewModelState state) {
@@ -184,11 +250,12 @@ class _GameViewState extends ConsumerState<GameView> {
           child: Center(
             child: Padding(
               padding: const EdgeInsets.all(16.0),
-              child: AspectRatio(
-                aspectRatio: 1.0,
-                child: Container(
-                  color: Colors.transparent,
-                    child: LayoutBuilder(
+              child: RepaintBoundary(
+                child: AspectRatio(
+                  aspectRatio: 1.0,
+                  child: Container(
+                    color: Colors.transparent,
+                      child: LayoutBuilder(
                       builder: (context, constraints) {
                         final N = level.gridSize;
                         final cellSize = constraints.maxWidth / N;
@@ -250,6 +317,7 @@ class _GameViewState extends ConsumerState<GameView> {
                                     isHinted: isHinted,
                                     regionColor: regionColor,
                                     regionBorder: regionBorder,
+                                    crownSkin: settings.crownSkin,
                                     onTap: () {
                                       ref.read(gameViewModelProvider.notifier).toggleCell(r, c);
                                     },
@@ -268,6 +336,7 @@ class _GameViewState extends ConsumerState<GameView> {
             ),
           ),
         ),
+        ),
         if (state.isComplete)
           _buildCompletedBottom(state)
         else ...[
@@ -282,41 +351,44 @@ class _GameViewState extends ConsumerState<GameView> {
                         ref.read(gameViewModelProvider.notifier).undo();
                       }
                     : null,
-                child: Opacity(
-                  opacity: (state.canUndo && !state.isComplete) ? 1.0 : 0.35,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: (state.canUndo && !state.isComplete)
-                            ? AppColors.border
-                            : AppColors.border.withValues(alpha: 0.4),
-                        width: 1.0,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface.withValues(
+                      alpha: (state.canUndo && !state.isComplete) ? 1.0 : 0.35,
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: (state.canUndo && !state.isComplete)
+                          ? AppColors.border
+                          : AppColors.border.withValues(alpha: 0.4),
+                      width: 1.0,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.undo_rounded,
+                        color: AppColors.headingDark.withValues(
+                          alpha: (state.canUndo && !state.isComplete) ? 1.0 : 0.35,
+                        ),
+                        size: 18,
                       ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.undo_rounded,
-                          color: AppColors.headingDark,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'UNDO',
-                          style: TextStyle(
-                            fontFamily: 'BebasNeue',
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.headingDark,
-                            letterSpacing: 0.8,
+                      const SizedBox(width: 8),
+                      Text(
+                        'UNDO',
+                        style: TextStyle(
+                          fontFamily: 'BebasNeue',
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.headingDark.withValues(
+                            alpha: (state.canUndo && !state.isComplete) ? 1.0 : 0.35,
                           ),
+                          letterSpacing: 0.8,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -326,41 +398,44 @@ class _GameViewState extends ConsumerState<GameView> {
                   onTap: (state.hintsRemaining > 0 && !state.isComplete)
                       ? () => ref.read(gameViewModelProvider.notifier).revealHint()
                       : null,
-                  child: Opacity(
-                    opacity: (state.hintsRemaining > 0 && !state.isComplete) ? 1.0 : 0.35,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: state.hintsRemaining > 0
-                              ? AppColors.border
-                              : AppColors.border.withValues(alpha: 0.4),
-                          width: 1.0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface.withValues(
+                        alpha: (state.hintsRemaining > 0 && !state.isComplete) ? 1.0 : 0.35,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: state.hintsRemaining > 0
+                            ? AppColors.border
+                            : AppColors.border.withValues(alpha: 0.4),
+                        width: 1.0,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.lightbulb_rounded,
+                          color: const Color(0xFFFFCC00).withValues(
+                            alpha: (state.hintsRemaining > 0 && !state.isComplete) ? 1.0 : 0.35,
+                          ),
+                          size: 18,
                         ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.lightbulb_rounded,
-                            color: Color(0xFFFFCC00),
-                            size: 18,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'HINT (${state.hintsRemaining}/2)',
-                            style: TextStyle(
-                              fontFamily: 'BebasNeue',
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.headingDark,
-                              letterSpacing: 0.8,
+                        const SizedBox(width: 8),
+                        Text(
+                          'HINT (${state.hintsRemaining}/2)',
+                          style: TextStyle(
+                            fontFamily: 'BebasNeue',
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.headingDark.withValues(
+                              alpha: (state.hintsRemaining > 0 && !state.isComplete) ? 1.0 : 0.35,
                             ),
+                            letterSpacing: 0.8,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -430,23 +505,20 @@ class _GameViewState extends ConsumerState<GameView> {
         HapticFeedback.lightImpact();
         onTap();
       } : null,
-      child: Opacity(
-        opacity: enabled ? 1.0 : 0.35,
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: AppColors.border,
-              width: 1.0,
-            ),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.surface.withValues(alpha: enabled ? 1.0 : 0.35),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: AppColors.border.withValues(alpha: enabled ? 1.0 : 0.35),
+            width: 1.0,
           ),
-          child: Icon(
-            icon,
-            size: iconSize,
-            color: AppColors.headingDark,
-          ),
+        ),
+        child: Icon(
+          icon,
+          size: iconSize,
+          color: AppColors.headingDark.withValues(alpha: enabled ? 1.0 : 0.35),
         ),
       ),
     );
@@ -575,7 +647,7 @@ class _GameViewState extends ConsumerState<GameView> {
   }
 }
 
-class QueensCell extends ConsumerStatefulWidget {
+class QueensCell extends StatefulWidget {
   const QueensCell({
     super.key,
     required this.cellSize,
@@ -584,6 +656,7 @@ class QueensCell extends ConsumerStatefulWidget {
     required this.isAutoBlocked,
     required this.isHinted,
     required this.regionColor,
+    required this.crownSkin,
     this.regionBorder,
     required this.onTap,
   });
@@ -594,58 +667,31 @@ class QueensCell extends ConsumerStatefulWidget {
   final bool isAutoBlocked;
   final bool isHinted;
   final Color regionColor;
+  final CrownSkin crownSkin;
   final Border? regionBorder;
   final VoidCallback onTap;
 
   @override
-  ConsumerState<QueensCell> createState() => _QueensCellState();
+  State<QueensCell> createState() => _QueensCellState();
 }
 
-class _QueensCellState extends ConsumerState<QueensCell> with TickerProviderStateMixin {
+class _QueensCellState extends State<QueensCell> with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
-  late AnimationController _shakeController;
-  late Animation<double> _shakeAnimation;
-  late AnimationController _glowController;
-  late Animation<double> _glowAnimation;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 250),
+      duration: const Duration(milliseconds: 220),
     );
     _scaleAnimation = Tween<double>(begin: 0.3, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.elasticOut),
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
     );
     if (widget.cellState != CellState.empty) {
       _controller.value = 1.0;
     }
-
-    _glowController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    );
-    
-    _glowAnimation = Tween<double>(begin: 4.0, end: 12.0).animate(
-      CurvedAnimation(parent: _glowController, curve: Curves.easeInOut),
-    );
-    if (widget.cellState == CellState.queen && !widget.hasConflict) {
-      _glowController.repeat(reverse: true);
-    }
-
-    _shakeController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 350),
-    );
-    _shakeAnimation = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween<double>(begin: 0.0, end: 5.0), weight: 1),
-      TweenSequenceItem(tween: Tween<double>(begin: 5.0, end: -5.0), weight: 2),
-      TweenSequenceItem(tween: Tween<double>(begin: -5.0, end: 3.5), weight: 2),
-      TweenSequenceItem(tween: Tween<double>(begin: -3.5, end: -3.5), weight: 2),
-      TweenSequenceItem(tween: Tween<double>(begin: -3.5, end: 0.0), weight: 1),
-    ]).animate(CurvedAnimation(parent: _shakeController, curve: Curves.easeInOut));
   }
 
   @override
@@ -658,69 +704,41 @@ class _QueensCellState extends ConsumerState<QueensCell> with TickerProviderStat
         _controller.reverse(from: 1.0);
       }
     }
-    if (widget.hasConflict && !oldWidget.hasConflict) {
-      _shakeController.forward(from: 0.0);
-    }
-    final shouldGlow = widget.cellState == CellState.queen && !widget.hasConflict;
-    final didGlow = oldWidget.cellState == CellState.queen && !oldWidget.hasConflict;
-    if (shouldGlow && !didGlow) {
-      _glowController.repeat(reverse: true);
-    } else if (!shouldGlow && didGlow) {
-      _glowController.stop();
-      _glowController.value = 0.0;
-    }
   }
 
   @override
   void dispose() {
     _controller.dispose();
-    _shakeController.dispose();
-    _glowController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(settingsProvider);
     return GestureDetector(
       onTap: widget.onTap,
-      child: AnimatedBuilder(
-        animation: _shakeAnimation,
-        builder: (context, child) {
-          return Transform.translate(
-            offset: Offset(_shakeAnimation.value, 0.0),
-            child: child,
-          );
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          margin: const EdgeInsets.all(1.5),
-          decoration: BoxDecoration(
-            color: widget.regionColor,
-            border: widget.regionBorder,
-          ),
+      child: Container(
+        margin: const EdgeInsets.all(1.5),
+        decoration: BoxDecoration(
+          color: widget.regionColor,
+          border: widget.regionBorder,
+        ),
+        alignment: Alignment.center,
+        child: Stack(
           alignment: Alignment.center,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
+          children: [
+            if (widget.isHinted)
               Positioned.fill(
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 250),
+                child: Container(
                   margin: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
-                    color: widget.isHinted
-                        ? Colors.white.withValues(alpha: 0.3)
-                        : Colors.transparent,
+                    color: Colors.white.withValues(alpha: 0.3),
                     borderRadius: BorderRadius.circular(6),
-                    border: widget.isHinted
-                        ? Border.all(color: GameColors.border, width: 1.0)
-                        : null,
+                    border: Border.all(color: GameColors.border, width: 1.0),
                   ),
                 ),
               ),
-              _buildContent(settings.crownSkin, widget.cellSize),
-            ],
-          ),
+            _buildContent(widget.crownSkin, widget.cellSize),
+          ],
         ),
       ),
     );
@@ -738,35 +756,15 @@ class _QueensCellState extends ConsumerState<QueensCell> with TickerProviderStat
         child: Stack(
           alignment: Alignment.center,
           children: [
-            if (!widget.hasConflict)
-              AnimatedBuilder(
-                animation: _glowAnimation,
-                builder: (context, child) {
-                  return Container(
-                    width: pieceSize,
-                    height: pieceSize,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.white.withValues(alpha: 0.45),
-                          blurRadius: _glowAnimation.value,
-                          spreadRadius: _glowAnimation.value / 2,
-                        ),
-                      ],
-                    ),
-                  );
-                },
+            if (widget.hasConflict)
+              Container(
+                width: cellSize * 0.88,
+                height: cellSize * 0.88,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.4),
+                  shape: BoxShape.circle,
+                ),
               ),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              width: widget.hasConflict ? cellSize * 0.88 : 0,
-              height: widget.hasConflict ? cellSize * 0.88 : 0,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: widget.hasConflict ? 0.4 : 0.0),
-                shape: BoxShape.circle,
-              ),
-            ),
             CrownWidget(
               color: widget.hasConflict ? Colors.black : activeIconColor,
               size: pieceSize,
@@ -786,176 +784,11 @@ class _QueensCellState extends ConsumerState<QueensCell> with TickerProviderStat
       );
     } else if (widget.isAutoBlocked) {
       final crossSize = (cellSize * 0.54).clamp(14.0, 42.0);
-      return AnimatedOpacity(
-        duration: const Duration(milliseconds: 250),
-        opacity: widget.isAutoBlocked ? 0.75 : 0.0,
-        child: CrossWidget(
-          size: crossSize,
-          color: Colors.white,
-        ),
+      return CrossWidget(
+        size: crossSize,
+        color: Colors.white.withValues(alpha: 0.75),
       );
     }
     return const SizedBox.shrink();
   }
-}
-
-class ConfettiParticle {
-  double x;
-  double y;
-  double vx;
-  double vy;
-  double size;
-  double rotation;
-  double rotationSpeed;
-  Color color;
-  bool isCircle;
-
-  ConfettiParticle({
-    required this.x,
-    required this.y,
-    required this.vx,
-    required this.vy,
-    required this.size,
-    required this.rotation,
-    required this.rotationSpeed,
-    required this.color,
-    required this.isCircle,
-  });
-
-  void update(double dt) {
-    x += vx * dt;
-    y += vy * dt;
-    vy += 300.0 * dt; // gravity
-    vx *= math.pow(0.98, dt * 60); // air resistance
-    vy *= math.pow(0.98, dt * 60);
-    rotation += rotationSpeed * dt;
-  }
-}
-
-class ConfettiExplosion extends StatefulWidget {
-  final bool trigger;
-  const ConfettiExplosion({super.key, required this.trigger});
-
-  @override
-  State<ConfettiExplosion> createState() => _ConfettiExplosionState();
-}
-
-class _ConfettiExplosionState extends State<ConfettiExplosion> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  final List<ConfettiParticle> _particles = [];
-  final math.Random _random = math.Random();
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 3),
-    )..addListener(_tick);
-
-    if (widget.trigger) {
-      _burst();
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant ConfettiExplosion oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.trigger && !oldWidget.trigger) {
-      _burst();
-    }
-  }
-
-  void _burst() {
-    _particles.clear();
-    final List<Color> colors = [
-      Colors.white,
-      Colors.white70,
-      Colors.white54,
-      Colors.white30,
-      const Color(0xFF888888),
-      const Color(0xFFCCCCCC),
-      const Color(0xFF555555),
-      const Color(0xFFAAAAAA),
-    ];
-
-    // Spawn 80 particles bursting from center of the screen
-    for (int i = 0; i < 80; i++) {
-      final double angle = _random.nextDouble() * 2 * math.pi;
-      final double speed = 150 + _random.nextDouble() * 250;
-      _particles.add(ConfettiParticle(
-        x: 0.5, // Normalized coordinates (0 to 1) for the viewport
-        y: 0.4,
-        vx: math.cos(angle) * speed,
-        vy: math.sin(angle) * speed - 150, // Burst upwards
-        size: 6 + _random.nextDouble() * 8,
-        rotation: _random.nextDouble() * 2 * math.pi,
-        rotationSpeed: (_random.nextDouble() - 0.5) * 10,
-        color: colors[_random.nextInt(colors.length)],
-        isCircle: _random.nextBool(),
-      ));
-    }
-    _controller.forward(from: 0.0);
-  }
-
-  void _tick() {
-    if (!mounted) return;
-    setState(() {
-      for (final p in _particles) {
-        p.update(0.016); // ~60fps step
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_controller.isAnimating) return const SizedBox.shrink();
-    return IgnorePointer(
-      child: CustomPaint(
-        size: Size.infinite,
-        painter: ConfettiPainter(particles: _particles),
-      ),
-    );
-  }
-}
-
-class ConfettiPainter extends CustomPainter {
-  final List<ConfettiParticle> particles;
-  ConfettiPainter({required this.particles});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (final p in particles) {
-      final double px = p.x * size.width;
-      final double py = p.y * size.height;
-
-      // Skip painting if out of screen bounds
-      if (px < 0 || px > size.width || py > size.height) continue;
-
-      canvas.save();
-      canvas.translate(px, py);
-      canvas.rotate(p.rotation);
-
-      final Paint paint = Paint()..color = p.color;
-
-      if (p.isCircle) {
-        canvas.drawCircle(Offset.zero, p.size / 2, paint);
-      } else {
-        canvas.drawRect(
-          Rect.fromCenter(center: Offset.zero, width: p.size, height: p.size * 0.6),
-          paint,
-        );
-      }
-      canvas.restore();
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant ConfettiPainter oldDelegate) => true;
 }

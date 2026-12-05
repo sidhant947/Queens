@@ -6,7 +6,7 @@ on:
       version:
         description: 'Version tag (e.g. v1.0.0)'
         required: true
-        default: 'v1.0.0'
+        default: 'V1.0.0'
 
 permissions:
   contents: write
@@ -23,7 +23,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
-          java-version: '17'
+          java-version: '21'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -46,7 +46,6 @@ jobs:
         run: |
           flutter build apk --release
           flutter build apk --release --split-per-abi
-          flutter build appbundle --release
 
       - name: Upload Artifacts to GitHub Release
         uses: softprops/action-gh-release@v2
@@ -56,4 +55,3 @@ jobs:
           generate_release_notes: true
           files: |
             build/app/outputs/flutter-apk/*.apk
-            build/app/outputs/bundle/release/*.aab

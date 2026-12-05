@@ -60,29 +60,26 @@ class _TangibleButtonState extends State<TangibleButton> {
       onTapCancel: () {
         if (isInteractive) setState(() => _isPressed = false);
       },
-      child: Opacity(
-        opacity: isPressedNow ? 0.8 : 1.0,
-        child: Container(
-          height: widget.height,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: buttonBg,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: borderColor,
-              width: 1.0,
-            ),
+      child: Container(
+        height: widget.height,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: isPressedNow ? buttonBg.withValues(alpha: 0.8) : buttonBg,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isPressedNow ? borderColor.withValues(alpha: 0.8) : borderColor,
+            width: 1.0,
           ),
-          alignment: Alignment.center,
-          child: Text(
-            widget.text.toUpperCase(),
-            style: TextStyle(
-              fontFamily: 'BebasNeue',
-              color: textColor,
-              fontSize: widget.fontSize,
-              fontWeight: widget.fontWeight,
-              letterSpacing: 1.0,
-            ),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          widget.text.toUpperCase(),
+          style: TextStyle(
+            fontFamily: 'BebasNeue',
+            color: isPressedNow ? textColor.withValues(alpha: 0.8) : textColor,
+            fontSize: widget.fontSize,
+            fontWeight: widget.fontWeight,
+            letterSpacing: 1.0,
           ),
         ),
       ),
