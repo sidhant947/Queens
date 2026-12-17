@@ -7,7 +7,7 @@ import 'package:queens/ui/core/theme/app_colors.dart';
 
 class LevelGenerator {
   final Map<int, GameLevel> _cache = {};
-  final Set<int> _generating = {};
+  final Map<int, Future<GameLevel>> _inFlight = {};
 
   GameLevel generate(int levelNumber) {
     GameLevel level;
@@ -16,7 +16,6 @@ class LevelGenerator {
     } else {
       level = _generateInternal(levelNumber);
     }
-    _generating.remove(levelNumber);
     _pregenerateNext(levelNumber + 1);
     return level;
   }
@@ -25,10 +24,19 @@ class LevelGenerator {
     GameLevel level;
     if (_cache.containsKey(levelNumber)) {
       level = _cache.remove(levelNumber)!;
+    } else if (_inFlight.containsKey(levelNumber)) {
+      level = await _inFlight[levelNumber]!;
+      _cache.remove(levelNumber);
     } else {
-      level = await compute(_isolateGenerate, levelNumber);
+      final future = compute(_isolateGenerate, levelNumber);
+      _inFlight[levelNumber] = future;
+      try {
+        level = await future;
+      } finally {
+        _inFlight.remove(levelNumber);
+      }
+      _cache.remove(levelNumber);
     }
-    _generating.remove(levelNumber);
     _pregenerateNext(levelNumber + 1);
     return level;
   }
@@ -51,13 +59,14 @@ class LevelGenerator {
     for (int i = 0; i <= range; i++) {
       final levelNumber = currentLevel + i;
       if (levelNumber < 1) continue;
-      if (!_cache.containsKey(levelNumber) && !_generating.contains(levelNumber)) {
-        _generating.add(levelNumber);
-        compute(_isolateGenerate, levelNumber).then((level) {
+      if (!_cache.containsKey(levelNumber) && !_inFlight.containsKey(levelNumber)) {
+        final future = compute(_isolateGenerate, levelNumber);
+        _inFlight[levelNumber] = future;
+        future.then((level) {
           _cache[levelNumber] = level;
-          _generating.remove(levelNumber);
+          _inFlight.remove(levelNumber);
         }).catchError((e) {
-          _generating.remove(levelNumber);
+          _inFlight.remove(levelNumber);
         });
       }
     }
@@ -138,6 +147,9 @@ class LevelGenerator {
     var queenCols = List<int>.filled(gridSize, -1);
     var colorRegions = List.generate(gridSize, (_) => List<int>.filled(gridSize, -1));
     var finalColors = <Color>[];
+    final visitStamps = List<int>.filled(gridSize * gridSize, 0);
+    final bfsQueue = List<int>.filled(gridSize * gridSize, 0);
+    int visitId = 0;
 
     int attempt = 0;
     while (true) {
@@ -171,8 +183,10 @@ class LevelGenerator {
       int unassignedCells = (gridSize * gridSize) - gridSize;
 
       while (unassignedCells > 0 && activeFrontier.isNotEmpty) {
-        activeFrontier.shuffle(subRandom);
-        final currentPoint = activeFrontier.removeLast();
+        final pickIdx = subRandom.nextInt(activeFrontier.length);
+        final currentPoint = activeFrontier[pickIdx];
+        activeFrontier[pickIdx] = activeFrontier.last;
+        activeFrontier.removeLast();
         final r = currentPoint.x;
         final c = currentPoint.y;
         final currentRegion = colorRegions[r][c];
@@ -198,8 +212,7 @@ class LevelGenerator {
             candidates.any((p) => (p.x - r == lastDir.x && p.y - c == lastDir.y))) {
           chosen = candidates.firstWhere((p) => (p.x - r == lastDir.x && p.y - c == lastDir.y));
         } else {
-          candidates.shuffle(subRandom);
-          chosen = candidates.first;
+          chosen = candidates[subRandom.nextInt(candidates.length)];
         }
 
         colorRegions[chosen.x][chosen.y] = currentRegion;
@@ -235,8 +248,8 @@ class LevelGenerator {
                   p.y < gridSize &&
                   colorRegions[p.x][p.y] != -1).toList();
               if (adj.isNotEmpty) {
-                adj.shuffle(subRandom);
-                colorRegions[r][c] = colorRegions[adj.first.x][adj.first.y];
+                final picked = adj[subRandom.nextInt(adj.length)];
+                colorRegions[r][c] = colorRegions[picked.x][picked.y];
                 unassignedCells--;
                 progress = true;
               }
@@ -248,10 +261,10 @@ class LevelGenerator {
 
       bool success = false;
       int mutations = 0;
-      final maxMutations = (150 + (snakeFactor * 100)).round();
+      final maxMutations = (60 + (snakeFactor * 40)).round();
 
       while (mutations < maxMutations) {
-        final altSolution = _findAlternativeSolution(gridSize, colorRegions, queenCols, subRandom);
+        final altSolution = _findAlternativeSolution(gridSize, colorRegions, queenCols);
         if (altSolution == null) {
           success = true;
           break;
@@ -280,7 +293,17 @@ class LevelGenerator {
             continue;
           }
 
-          if (!_isRegionConnectedWithoutCell(gridSize, colorRegions, currentRegion, r, c, queenCols)) {
+          if (!_isRegionConnectedWithoutCell(
+            gridSize,
+            colorRegions,
+            currentRegion,
+            r,
+            c,
+            queenCols,
+            visitStamps,
+            bfsQueue,
+            ++visitId,
+          )) {
             continue;
           }
 
@@ -333,104 +356,173 @@ class LevelGenerator {
     int removeR,
     int removeC,
     List<int> queenCols,
+    List<int> visitStamps,
+    List<int> bfsQueue,
+    int visitId,
   ) {
     final seedR = region;
     final seedC = queenCols[region];
     if (seedR == removeR && seedC == removeC) return false;
 
-    final visited = List.generate(gridSize, (_) => List<bool>.filled(gridSize, false));
-    int count = 0;
-    final queue = [Point(seedR, seedC)];
-    visited[seedR][seedC] = true;
+    final seedIdx = seedR * gridSize + seedC;
+    final removeIdx = removeR * gridSize + removeC;
+    visitStamps[seedIdx] = visitId;
+    bfsQueue[0] = seedIdx;
+    int head = 0;
+    int tail = 1;
 
-    while (queue.isNotEmpty) {
-      final curr = queue.removeLast();
-      count++;
+    while (head < tail) {
+      final curr = bfsQueue[head++];
+      final r = curr ~/ gridSize;
+      final c = curr % gridSize;
 
-      final neighbors = [
-        Point(curr.x - 1, curr.y),
-        Point(curr.x + 1, curr.y),
-        Point(curr.x, curr.y - 1),
-        Point(curr.x, curr.y + 1),
-      ];
-
-      for (final n in neighbors) {
-        if (n.x >= 0 && n.x < gridSize && n.y >= 0 && n.y < gridSize) {
-          if (!visited[n.x][n.y] && colorRegions[n.x][n.y] == region) {
-            if (n.x == removeR && n.y == removeC) continue;
-            visited[n.x][n.y] = true;
-            queue.add(n);
-          }
+      if (r > 0) {
+        final nIdx = curr - gridSize;
+        if (nIdx != removeIdx && visitStamps[nIdx] != visitId && colorRegions[r - 1][c] == region) {
+          visitStamps[nIdx] = visitId;
+          bfsQueue[tail++] = nIdx;
+        }
+      }
+      if (r + 1 < gridSize) {
+        final nIdx = curr + gridSize;
+        if (nIdx != removeIdx && visitStamps[nIdx] != visitId && colorRegions[r + 1][c] == region) {
+          visitStamps[nIdx] = visitId;
+          bfsQueue[tail++] = nIdx;
+        }
+      }
+      if (c > 0) {
+        final nIdx = curr - 1;
+        if (nIdx != removeIdx && visitStamps[nIdx] != visitId && colorRegions[r][c - 1] == region) {
+          visitStamps[nIdx] = visitId;
+          bfsQueue[tail++] = nIdx;
+        }
+      }
+      if (c + 1 < gridSize) {
+        final nIdx = curr + 1;
+        if (nIdx != removeIdx && visitStamps[nIdx] != visitId && colorRegions[r][c + 1] == region) {
+          visitStamps[nIdx] = visitId;
+          bfsQueue[tail++] = nIdx;
         }
       }
     }
 
     int total = 0;
     for (int r = 0; r < gridSize; r++) {
+      final row = colorRegions[r];
       for (int c = 0; c < gridSize; c++) {
-        if (colorRegions[r][c] == region) {
-          if (r == removeR && c == removeC) continue;
+        if (row[c] == region && !(r == removeR && c == removeC)) {
           total++;
         }
       }
     }
 
-    return count == total;
+    return tail == total;
   }
 
   List<int>? _findAlternativeSolution(
     int gridSize,
     List<List<int>> colorRegions,
     List<int> targetSolution,
-    Random random,
   ) {
-    final colsUsed = List<bool>.filled(gridSize, false);
-    final regionsUsed = List<bool>.filled(gridSize, false);
+    final allMask = (1 << gridSize) - 1;
     final queenCols = List<int>.filled(gridSize, -1);
+    int colsUsedMask = 0;
+    int regionsUsedMask = 0;
+    int rowsUsedMask = 0;
     List<int>? alternative;
     int visits = 0;
 
-    void solve(int row, bool hasDiverged) {
+    void solve(int placedCount, bool hasDiverged) {
       visits++;
-      if (visits > 100000) {
+      if (visits > 10000) {
         alternative = const <int>[];
         return;
       }
       if (alternative != null) return;
 
-      if (row == gridSize) {
+      if (placedCount == gridSize) {
         if (hasDiverged) {
           alternative = List<int>.from(queenCols);
         }
         return;
       }
 
-      final cols = List<int>.generate(gridSize, (i) => i)..shuffle(random);
+      int bestRow = -1;
+      int bestMask = 0;
+      int bestCount = gridSize + 1;
+      int allValidCols = 0;
+      int allValidRegions = 0;
 
-      for (final c in cols) {
-        if (colsUsed[c]) continue;
-        final region = colorRegions[row][c];
-        if (region < 0 || region >= gridSize || regionsUsed[region]) continue;
+      for (int r = 0; r < gridSize; r++) {
+        if ((rowsUsedMask & (1 << r)) != 0) continue;
 
-        if (row > 0) {
-          final prevC = queenCols[row - 1];
-          if ((prevC - c).abs() <= 1) continue;
+        int blocked = colsUsedMask;
+        if (r > 0 && queenCols[r - 1] != -1) {
+          blocked |= (7 << queenCols[r - 1]) >> 1;
+        }
+        if (r + 1 < gridSize && queenCols[r + 1] != -1) {
+          blocked |= (7 << queenCols[r + 1]) >> 1;
         }
 
-        final nextDiverged = hasDiverged || (c != targetSolution[row]);
+        int candidates = allMask & ~blocked;
+        if (candidates == 0) return;
 
-        colsUsed[c] = true;
-        regionsUsed[region] = true;
-        queenCols[row] = c;
+        final rowRegions = colorRegions[r];
+        int validMask = 0;
+        int validCount = 0;
+        int rem = candidates;
+        while (rem != 0) {
+          final bit = rem & -rem;
+          final c = bit.bitLength - 1;
+          final region = rowRegions[c];
+          if (region >= 0 && region < gridSize && (regionsUsedMask & (1 << region)) == 0) {
+            validMask |= bit;
+            validCount++;
+            allValidRegions |= (1 << region);
+          }
+          rem ^= bit;
+        }
 
-        solve(row + 1, nextDiverged);
-
-        colsUsed[c] = false;
-        regionsUsed[region] = false;
-        queenCols[row] = -1;
-
-        if (alternative != null) return;
+        if (validCount == 0) return;
+        allValidCols |= validMask;
+        if (validCount < bestCount) {
+          bestCount = validCount;
+          bestRow = r;
+          bestMask = validMask;
+          if (bestCount == 1) break;
+        }
       }
+
+      if (bestCount > 1) {
+        if ((allValidCols | colsUsedMask) != allMask) return;
+        if ((allValidRegions | regionsUsedMask) != allMask) return;
+      }
+
+      final rowBit = 1 << bestRow;
+      final rowRegions = colorRegions[bestRow];
+      final targetCol = targetSolution[bestRow];
+
+      rowsUsedMask |= rowBit;
+      int rem = bestMask;
+      while (rem != 0) {
+        final colBit = rem & -rem;
+        final c = colBit.bitLength - 1;
+        final regionBit = 1 << rowRegions[c];
+
+        colsUsedMask |= colBit;
+        regionsUsedMask |= regionBit;
+        queenCols[bestRow] = c;
+
+        solve(placedCount + 1, hasDiverged || (c != targetCol));
+
+        colsUsedMask &= ~colBit;
+        regionsUsedMask &= ~regionBit;
+        queenCols[bestRow] = -1;
+
+        if (alternative != null) break;
+        rem ^= colBit;
+      }
+      rowsUsedMask &= ~rowBit;
     }
 
     solve(0, false);
